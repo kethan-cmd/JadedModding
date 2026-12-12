@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <JadedDir Condition="'$(JadedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Jaded</JadedDir>
+    <Managed>$(JadedDir)\Jaded_Data\Managed</Managed>
+    <Plugins>$(JadedDir)\BepInEx\plugins</Plugins>
+    <!-- Use the framework DLLs that ship with the game, so nothing has to come from NuGet. -->
+    <FrameworkPathOverride>$(Managed)</FrameworkPathOverride>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(JadedDir)\BepInEx\core\BepInEx.dll;$(JadedDir)\BepInEx\core\0Harmony.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\netstandard.dll;$(Managed)\Cinemachine.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine*.dll;$(Managed)\Unity.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

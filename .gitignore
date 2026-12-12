@@ -1,0 +1,11 @@
+# The game's code and data. Never commit these.
+/decompiled/
+/docs/level-dumps/
+Assembly-CSharp*.dll
+
+/downloads/
+/release/
+/save-backup/
+/tools/
+bin/
+obj/

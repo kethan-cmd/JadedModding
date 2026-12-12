@@ -1,0 +1,10 @@
+<Project>
+  <Target Name="CheckGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(Managed)')" Text="Jaded isn't in $(JadedDir). Set JadedDir in mods\Directory.Build.props." />
+    <Error Condition="!Exists('$(JadedDir)\BepInEx\core')" Text="Install BepInEx in $(JadedDir) first." />
+  </Target>
+  <!-- Building a mod also installs it. Skip with: dotnet build -p:Install=false -->
+  <Target Name="Install" AfterTargets="Build" Condition="'$(Install)' != 'false'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(Plugins)\$(AssemblyName)" ContinueOnError="true" />
+  </Target>
+</Project>

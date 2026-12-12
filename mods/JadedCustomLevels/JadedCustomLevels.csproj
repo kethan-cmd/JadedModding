@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only adds levels that aren't there yet, so it never overwrites one you've edited in game. -->
+  <Target Name="InstallLevels" AfterTargets="Install" Condition="'$(Install)' != 'false'">
+    <ItemGroup>
+      <Level Include="levels\*.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(Level)" DestinationFolder="$(Plugins)\$(AssemblyName)\levels" Condition="!Exists('$(Plugins)\$(AssemblyName)\levels\%(Filename)%(Extension)')" />
+  </Target>
+</Project>
