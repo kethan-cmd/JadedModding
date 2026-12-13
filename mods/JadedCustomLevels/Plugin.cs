@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace JadedCustomLevels
 {
-    [BepInPlugin(Id, "Jaded Custom Levels", "0.4.0")]
+    [BepInPlugin(Id, "Jaded Custom Levels", "0.4.1")]
     public class Plugin : BaseUnityPlugin
     {
         private const string Id = "jadedmodding.customlevels";

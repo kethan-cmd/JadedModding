@@ -23,6 +23,14 @@ namespace JadedCustomLevels
 
         private static readonly Dictionary<string, KeyCode> unbound = new Dictionary<string, KeyCode>();
 
+        private const float SwingTime = 0.4f; // charging starts once the swing is over, so ordinary attacks don't set it off
+        private const float ChargingSpeed = 0.5f; // how fast the player walks meanwhile, compared to normal
+
+        private const int SpinHits = 3; // the game has 4, one for each stage
+        private const int LastSpinStage = 5; // where the game ends the spin
+
+        private static bool holding; // attack has been held since the last swing
+
         private static bool Playing => CustomLevel.Active && !CustomLevel.Editing;
 
         private static void Unbind(PlayerControllerCW player)
@@ -53,11 +61,18 @@ namespace JadedCustomLevels
         }
 
         // The charged spin was cut from the game, but only the part that starts charging is gone.
-        // Holding attack after a swing charges it, and the game does the rest when the key is let go.
+        // Keeping attack held after a swing charges it, and the game does the rest when the key is let go.
         [HarmonyPatch("Update"), HarmonyPostfix]
         private static void ChargeSpin(PlayerControllerCW __instance, float ___attackStamp, ref float ___spinChargeStamp, float __state)
         {
-            if (!Playing || !CustomLevel.Level.ChargedSpin || ___attackStamp == __state || !AttackHeld()) return;
+            if (!Playing || !CustomLevel.Level.ChargedSpin || !AttackHeld())
+            {
+                holding = false;
+                return;
+            }
+            if (___attackStamp != __state) holding = true;
+            if (!holding || StaticDataCW.Time < ___attackStamp + SwingTime) return;
+            holding = false;
             __instance.chargingSpin = true;
             ___spinChargeStamp = StaticDataCW.Time;
         }
@@ -68,14 +83,28 @@ namespace JadedCustomLevels
         }
 
         [HarmonyPatch("FixedUpdate"), HarmonyPrefix]
-        private static void BeforeFixedUpdate(PlayerControllerCW __instance) => Unbind(__instance);
+        private static void BeforeFixedUpdate(PlayerControllerCW __instance, ref int ___spinAttackStage, ref float ___inputDisableTimer, out float __state)
+        {
+            if (Playing && __instance.spinAttacking && ___spinAttackStage == SpinHits + 1)
+            {
+                ___spinAttackStage = LastSpinStage;
+                ___inputDisableTimer -= 0.2f * (LastSpinStage - 1 - SpinHits); // 0.2 seconds for each hit left out
+            }
+            __state = __instance.xspeed;
+            if (Playing && __instance.chargingSpin) __instance.xspeed *= ChargingSpeed;
+            Unbind(__instance);
+        }
 
         // Finalizers run even if the game's code throws, so the keys always come back.
         [HarmonyPatch("Update"), HarmonyFinalizer]
         private static void AfterUpdate() => Rebind();
 
         [HarmonyPatch("FixedUpdate"), HarmonyFinalizer]
-        private static void AfterFixedUpdate() => Rebind();
+        private static void AfterFixedUpdate(PlayerControllerCW __instance, float __state)
+        {
+            __instance.xspeed = __state;
+            Rebind();
+        }
 
         [HarmonyPatch("CheckGroundedWallJump"), HarmonyPrefix]
         private static bool FindWall(ref bool __result)
