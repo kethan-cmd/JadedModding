@@ -2,7 +2,7 @@
 
 Mods and guides for [Jaded](https://store.steampowered.com/app/1932570/) by ShellSnore Games. Unofficial.
 
-- **JadedCustomLevels**: a level editor inside the game. Press F10.
+- **JadedCustomLevels**: a level editor inside the game, and a screen for playing and sharing maps. Press F9.
 - **JadedPlatformMod**: places platforms at the mouse. A small example.
 - **JadedTestMod**: debug console, noclip and high jump. Useful while testing, and another small example.
 
@@ -10,12 +10,14 @@ Mods and guides for [Jaded](https://store.steampowered.com/app/1932570/) by Shel
 
 ## Install the level editor
 
-1. Download `BepInEx_win_x64_5.4.x.zip` (version 5, not 6) from [BepInEx's releases](https://github.com/BepInEx/BepInEx/releases).
+1. Download `JadedModLoader` from [this project's releases](https://github.com/kethan-cmd/JadedModding/releases). It is [BepInEx](https://github.com/BepInEx/BepInEx) 5, set up for Jaded.
 2. In Steam, right-click Jaded > Manage > Browse local files, and unzip it there. `winhttp.dll` should end up next to `Jaded.exe`.
-3. Download `JadedCustomLevels` from [this project's releases](https://github.com/kethan-cmd/JadedModding/releases) and unzip it into the same folder.
-4. Start Jaded, load a save and press F10.
+3. Download `JadedCustomLevels` from the same page and unzip it into the same folder.
+4. Start Jaded, load a save and press F9.
 
-It doesn't change any of the game's files. To remove it, delete `BepInEx\plugins\JadedCustomLevels`.
+To update, close Jaded and unzip the new versions over the old ones. This replaces `first-level.txt` and the two examples, but not your own levels and maps.
+
+It doesn't change any of the game's files. To remove it, delete `BepInEx\plugins\JadedCustomLevels`. Your maps are in there, so copy them out first.
 
 ## Guides
 

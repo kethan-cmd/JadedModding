@@ -16,7 +16,7 @@ namespace JadedCustomLevels
         private Vector2 paletteScroll;
 
         // Everything the tilemaps don't show while editing.
-        private readonly List<(Piece Piece, Vector2Int Cell)> marks = new List<(Piece, Vector2Int)>();
+        private readonly List<(Piece Piece, Vector2Int Cell, float Alpha)> marks = new List<(Piece, Vector2Int, float)>();
         private bool marksOutdated;
 
         private static bool OverPanels()
@@ -27,6 +27,7 @@ namespace JadedCustomLevels
 
         private void OnGUI()
         {
+            if (MapScreen.IsOpen) return;
             Ui.Begin();
             if (CustomLevel.Busy || (CustomLevel.Editing && !ready))
             {
@@ -48,14 +49,14 @@ namespace JadedCustomLevels
             {
                 GUI.Label(new Rect(Ui.Width - 124f, Ui.Height - 16f, 120f, 14f), Plugin.EditorKey.Value + ": back to the editor", Ui.RightAligned);
             }
-            DrawMessage();
+            DrawMessage(StatusHeight + 6f);
         }
 
-        private static void DrawMessage()
+        public static void DrawMessage(float fromBottom)
         {
             if (message == null || Time.unscaledTime > messageUntil) return;
             float width = Mathf.Min(Ui.Width - 20f, Ui.Centered.CalcSize(new GUIContent(message)).x + 12f);
-            var area = new Rect(Mathf.Round((Ui.Width - width) / 2f), Ui.Height - StatusHeight - 22f, width, 16f);
+            var area = new Rect(Mathf.Round((Ui.Width - width) / 2f), Ui.Height - fromBottom - 16f, width, 16f);
             Ui.Box(area, Color.black);
             GUI.Label(area, message, Ui.Centered);
         }
@@ -83,7 +84,7 @@ namespace JadedCustomLevels
             if (showGrid) DrawGrid(map);
             Ui.Outline(map, Color.white, Ui.Pixel);
 
-            foreach (var mark in marks) DrawMark(mark.Piece, mark.Cell);
+            foreach (var mark in marks) DrawMark(mark.Piece, mark.Cell, mark.Alpha);
             foreach (Piece paired in Piece.All.Where(p => p.Paired)) DrawPairs(paired);
             if (dialog == Dialog.None && !OverPanels()) DrawTool();
         }
@@ -97,9 +98,12 @@ namespace JadedCustomLevels
                 for (int x = 0; x < level.Width; x++)
                 {
                     char symbol = level.At(x, y);
-                    if (".#^=".IndexOf(symbol) < 0) marks.Add((Piece.Of(symbol), new Vector2Int(x, y)));
+                    var cell = new Vector2Int(x, y);
+                    if (".#^=".IndexOf(symbol) < 0) marks.Add((Piece.Of(symbol), cell, IsOtherWave(cell) ? 0.3f : 1f));
                 }
             }
+            if (wave == 1) return;
+            foreach (var enemy in level.Wave(wave)) marks.Add((Piece.Of(enemy.Value), enemy.Key, 1f));
         }
 
         private static void DrawOutside(Rect map)
@@ -130,7 +134,7 @@ namespace JadedCustomLevels
             }
         }
 
-        private void DrawMark(Piece marked, Vector2Int cell)
+        private void DrawMark(Piece marked, Vector2Int cell, float alpha)
         {
             const float margin = 60f; // pictures can be bigger than their tile
             Rect area = CellsToGui(cell.x, cell.y, 1, 1);
@@ -156,7 +160,7 @@ namespace JadedCustomLevels
                     Ui.Box(area, Faded(WaterColor));
                     break;
                 default:
-                    DrawInPlace(marked, cell, 1f);
+                    DrawInPlace(marked, cell, alpha);
                     break;
             }
         }
@@ -168,11 +172,12 @@ namespace JadedCustomLevels
         {
             Sprite sprite = Library.Picture(shown);
             if (sprite == null) return;
-            Bounds bounds = sprite.bounds;
-            Vector2 position = LevelBuilder.Position(shown, cell);
+            Vector2 size = sprite.textureRect.size / sprite.pixelsPerUnit;
+            Vector2 corner = (Vector2)sprite.bounds.min + sprite.textureRectOffset / sprite.pixelsPerUnit;
+            Vector2 position = LevelBuilder.Position(shown, cell) + corner;
             // Enemies land on the ground as soon as the level starts, so show them there.
-            if (shown.Sit == Sit.Floor) position = new Vector2(position.x - bounds.center.x, cell.y * Tile - bounds.min.y);
-            Ui.Picture(AreaToGui(position.x + bounds.min.x, position.y + bounds.min.y, bounds.size.x, bounds.size.y), sprite, alpha);
+            if (shown.Sit == Sit.Floor) position.y = cell.y * Tile;
+            Ui.Picture(AreaToGui(position.x, position.y, size.x, size.y), sprite, alpha);
         }
 
         private void DrawPairs(Piece paired)
@@ -238,6 +243,7 @@ namespace JadedCustomLevels
             foreach (var (title, kind) in groups)
             {
                 GUI.Label(new Rect(5f, top, 100f, heading), title, Ui.Label);
+                if (kind == Kind.Enemy) DrawWaveChoice(top);
                 top += heading;
                 int i = 0;
                 foreach (Piece shown in Piece.All.Where(p => p.Kind == kind))
@@ -248,6 +254,14 @@ namespace JadedCustomLevels
                 top += Rows(kind) * slot;
             }
             GUI.EndScrollView();
+        }
+
+        private void DrawWaveChoice(float top)
+        {
+            const string about = "Each wave appears once the one before it is beaten.";
+            if (GUI.Button(new Rect(66f, top, 13f, 12f), new GUIContent("<", about), Ui.Button)) ChangeWave(-1);
+            GUI.Label(new Rect(79f, top, 34f, 12f), new GUIContent("Wave " + wave, about), Ui.Centered);
+            if (GUI.Button(new Rect(113f, top, 13f, 12f), new GUIContent(">", about), Ui.Button)) ChangeWave(1);
         }
 
         private void DrawSlot(Piece shown, Rect area)
@@ -284,12 +298,12 @@ namespace JadedCustomLevels
             showGrid = BarToggle("Grid", showGrid);
             GUILayout.Space(8f);
             if (BarButton("Level")) Show(Dialog.Level);
-            if (BarButton("New")) Show(Dialog.New);
-            if (BarButton("Open")) Show(Dialog.Open);
+            if (BarButton("Map")) Show(Dialog.Map);
+            if (BarButton("All maps")) OpenMaps();
             if (BarButton("Help")) Show(Dialog.Help);
             if (BarButton("Leave")) AskLeave();
             GUILayout.FlexibleSpace();
-            GUILayout.Label(level.Name + (unsaved ? " *" : ""), Ui.RightAligned);
+            GUILayout.Label((map.Single ? "" : map.Title + ", ") + level.Name + (unsaved ? " *" : ""), Ui.RightAligned);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
@@ -306,7 +320,7 @@ namespace JadedCustomLevels
             string left = GUI.tooltip;
             Vector2Int cell = MouseCell();
             if (left == "" && !OverPanels() && level.Inside(cell.x, cell.y))
-                left = cell.x + ", " + cell.y + "  " + Piece.Of(level.At(cell.x, cell.y)).Name;
+                left = cell.x + ", " + cell.y + "  " + Piece.Of(Seen(cell)).Name;
             string right = problem ?? level.Width + " x " + level.Height + ", " + level.Theme.Name;
 
             var text = new Rect(4f, bar.y, Ui.Width - 8f, StatusHeight);

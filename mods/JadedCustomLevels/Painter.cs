@@ -116,7 +116,7 @@ namespace JadedCustomLevels
             List<Vector2Int> cells = level.Find('w');
             if (cells.Count == 0) return;
             // A fish or bubble takes the place of a water tile in the file. Put the water back behind it.
-            foreach (Piece piece in level.PiecesUsed().Where(p => p.Scene != null))
+            foreach (Piece piece in level.PiecesUsed().Where(p => p.Kind != Kind.Tile))
                 cells.AddRange(level.Find(piece.Symbol).Where(IsWet));
 
             GameObject water = Object.Instantiate(Library.Water, grid);

@@ -12,6 +12,7 @@ namespace JadedCustomLevels
 
         private Tool tool = Tool.Pencil;
         private Piece piece = Piece.Of('#');
+        private int wave = 1; // the one being edited. Everything but its enemies is shared by all waves
 
         private bool painting;  // dragging the pencil
         private bool selecting; // dragging a rectangle, for Box or Copy
@@ -19,8 +20,8 @@ namespace JadedCustomLevels
         private Vector2Int dragStart, lastCell;
         private char[,] stamp;  // what Copy picked up, from the bottom left
 
-        private readonly List<char[][]> undo = new List<char[][]>();
-        private readonly List<char[][]> redo = new List<char[][]>();
+        private readonly List<LevelFile.Snapshot> undo = new List<LevelFile.Snapshot>();
+        private readonly List<LevelFile.Snapshot> redo = new List<LevelFile.Snapshot>();
 
         private char Brush => erasing ? '.' : piece.Symbol;
 
@@ -49,7 +50,7 @@ namespace JadedCustomLevels
             erasing = right;
             if (!right && (tool == Tool.Pick || Alt))
             {
-                if (level.Inside(cell.x, cell.y)) ChoosePiece(Piece.Of(level.At(cell.x, cell.y)));
+                if (level.Inside(cell.x, cell.y)) ChoosePiece(Piece.Of(Seen(cell)));
             }
             else if (tool == Tool.Copy && right)
             {
@@ -121,7 +122,7 @@ namespace JadedCustomLevels
             stamp = new char[area.width, area.height];
             for (int x = 0; x < area.width; x++)
                 for (int y = 0; y < area.height; y++)
-                    stamp[x, y] = level.Inside(area.x + x, area.y + y) ? level.At(area.x + x, area.y + y) : '.';
+                    stamp[x, y] = level.Inside(area.x + x, area.y + y) ? Seen(new Vector2Int(area.x + x, area.y + y)) : '.';
             Say("Copied. Left-click to paste, right-click to copy something else.");
         }
 
@@ -137,6 +138,13 @@ namespace JadedCustomLevels
         private void Fill(Vector2Int start, char symbol)
         {
             if (!level.Inside(start.x, start.y)) return;
+            if (Piece.Of(Seen(start)).Kind == Kind.Enemy || IsOtherWave(start))
+            {
+                Remember();
+                Put(start, symbol);
+                Changed();
+                return;
+            }
             char from = level.At(start.x, start.y);
             if (from == symbol) return;
 
@@ -156,13 +164,51 @@ namespace JadedCustomLevels
             Changed();
         }
 
+        // What is in a tile as far as the wave being edited is concerned.
+        private char Seen(Vector2Int cell)
+        {
+            if (wave > 1 && level.Wave(wave).TryGetValue(cell, out char enemy)) return enemy;
+            return IsOtherWave(cell) ? '.' : level.At(cell.x, cell.y);
+        }
+
+        // A first-wave enemy, while editing a later wave.
+        private bool IsOtherWave(Vector2Int cell) => wave > 1 && Piece.Of(level.At(cell.x, cell.y)).Kind == Kind.Enemy;
+
         private void Put(Vector2Int cell, char symbol)
         {
-            if (!level.Inside(cell.x, cell.y) || level.At(cell.x, cell.y) == symbol) return;
+            if (!level.Inside(cell.x, cell.y) || Seen(cell) == symbol) return;
+            if (wave > 1 && (Piece.Of(symbol).Kind == Kind.Enemy || level.Wave(wave).ContainsKey(cell)))
+            {
+                PutInWave(cell, symbol);
+                if (Piece.Of(symbol).Kind == Kind.Enemy || symbol == '.') return;
+            }
+            if (level.At(cell.x, cell.y) == symbol) return;
             if (symbol == 'E' || symbol == 'X') // a level has one of each, so this moves it
                 foreach (Vector2Int old in level.Find(symbol)) SetTile(old, '.');
             SetTile(cell, symbol);
             unsaved = true;
+            marksOutdated = true;
+        }
+
+        private void PutInWave(Vector2Int cell, char symbol)
+        {
+            if (Piece.Of(symbol).Kind != Kind.Enemy) level.Wave(wave).Remove(cell);
+            else if (level.At(cell.x, cell.y) == '#') return;
+            else level.Wave(wave)[cell] = symbol;
+            unsaved = true;
+            marksOutdated = true;
+        }
+
+        private void ChangeWave(int change)
+        {
+            int chosen = wave + change;
+            if (chosen < 1 || chosen > LevelFile.MaxWaves) return;
+            if (change > 0 && wave > level.WaveCount)
+            {
+                Say("Put an enemy in wave " + wave + " first.");
+                return;
+            }
+            wave = chosen;
             marksOutdated = true;
         }
 
@@ -199,16 +245,16 @@ namespace JadedCustomLevels
             else GoTo(redo, undo);
         }
 
-        private void GoTo(List<char[][]> from, List<char[][]> to)
+        private void GoTo(List<LevelFile.Snapshot> from, List<LevelFile.Snapshot> to)
         {
             if (painting || selecting) return;
-            char[][] before = level.Copy();
-            char[][] after = from[from.Count - 1];
+            LevelFile.Snapshot before = level.Copy();
+            LevelFile.Snapshot after = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);
             to.Add(before);
             level.Restore(after);
 
-            if (before.Length != after.Length || before[0].Length != after[0].Length)
+            if (before.Rows.Length != after.Rows.Length || before.Rows[0].Length != after.Rows[0].Length)
             {
                 Painter.PaintAll();
             }
@@ -216,7 +262,7 @@ namespace JadedCustomLevels
             {
                 for (int y = 0; y < level.Height; y++)
                     for (int x = 0; x < level.Width; x++)
-                        if (before[level.Height - 1 - y][x] != level.At(x, y)) Painter.Repaint(x, y);
+                        if (before.Rows[level.Height - 1 - y][x] != level.At(x, y)) Painter.Repaint(x, y);
             }
             unsaved = true;
             Changed();

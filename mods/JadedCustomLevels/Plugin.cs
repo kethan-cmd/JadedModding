@@ -7,27 +7,33 @@ using UnityEngine;
 
 namespace JadedCustomLevels
 {
-    [BepInPlugin(Id, "Jaded Custom Levels", "0.3.0")]
+    [BepInPlugin(Id, "Jaded Custom Levels", "0.4.0")]
     public class Plugin : BaseUnityPlugin
     {
         private const string Id = "jadedmodding.customlevels";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<string> LevelName;
-        internal static ConfigEntry<KeyCode> ReloadKey;
+        internal static ConfigEntry<string> LastMap;
+        internal static ConfigEntry<string> Author;
+        internal static ConfigEntry<KeyCode> MapsKey;
         internal static ConfigEntry<KeyCode> EditorKey;
-        internal static string Folder;
-
-        internal static string LevelPath => Path.Combine(Folder, LevelName.Value);
+        internal static string Folder;     // single levels
+        internal static string MapFolder;
+        internal static string DeletedFolder;
 
         private void Awake()
         {
             Log = Logger;
-            Folder = Path.Combine(Path.GetDirectoryName(Info.Location), "levels");
+            string home = Path.GetDirectoryName(Info.Location);
+            Folder = Path.Combine(home, "levels");
+            MapFolder = Path.Combine(home, "maps");
+            DeletedFolder = Path.Combine(home, "deleted");
             Directory.CreateDirectory(Folder);
+            Directory.CreateDirectory(MapFolder);
 
-            LevelName = Config.Bind("General", "Level", "first-level.txt", "The level to play. The editor sets this to the last level you opened.");
-            ReloadKey = Config.Bind("Keys", "Reload", KeyCode.F9, "Plays the custom level, re-reading its file.");
+            LastMap = Config.Bind("General", "Level", "first-level.txt", "The map or level you played or edited last.");
+            Author = Config.Bind("General", "Author", "", "The name that goes on maps you make.");
+            MapsKey = Config.Bind("Keys", "Maps", KeyCode.F9, "Opens the map screen.");
             EditorKey = Config.Bind("Keys", "Editor", KeyCode.F10, "Opens the editor, and switches between editing and playing.");
 
             new Harmony(Id).PatchAll();
@@ -36,6 +42,7 @@ namespace JadedCustomLevels
             var runner = new GameObject("JadedCustomLevels") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(runner);
             runner.AddComponent<Editor>();
+            runner.AddComponent<MapScreen>();
         }
     }
 }

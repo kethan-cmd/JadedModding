@@ -11,6 +11,7 @@ namespace JadedCustomLevels
     public class Spawner : MonoBehaviour
     {
         private LevelFile level;
+        private readonly List<GameObject> firstWave = new List<GameObject>();
         private int nextCheckpoint = 1000; // clear of the real ones, which count from 0
 
         public void Begin(LevelFile level, Transform doors, Vector2 start)
@@ -23,15 +24,14 @@ namespace JadedCustomLevels
         {
             for (int i = 0; i < 4; i++) yield return null;
 
-            // By now the game has given each door a child that does the actual detecting, so open both.
-            foreach (string door in new[] { "SceneBoundA", "SceneBoundB" })
-                foreach (BoxCollider2D box in doors.Find(door).GetComponentsInChildren<BoxCollider2D>(true))
-                    box.size = LevelBuilder.DoorSize;
+            // By now the game has given each door a child that does the actual detecting, so both can open.
+            bool fight = !CustomLevel.Cleared && (level.Locked || level.WaveCount > 1);
+            if (!fight) OpenDoors(doors);
 
             var player = FindObjectOfType<PlayerControllerCW>();
             if (player != null) StartCoroutine(FixStart(player, start));
 
-            foreach (Piece piece in level.PiecesUsed().Where(p => p.Scene != null))
+            foreach (Piece piece in level.PiecesUsed().Where(p => p.Kind != Kind.Tile))
             {
                 try
                 {
@@ -42,6 +42,21 @@ namespace JadedCustomLevels
                     Plugin.Log.LogError("Couldn't place " + piece.Name + ": " + e);
                 }
             }
+            if (fight) gameObject.AddComponent<Fight>().Begin(level, firstWave, PlaceEnemy, () => OpenDoors(doors));
+        }
+
+        private static void OpenDoors(Transform doors)
+        {
+            foreach (string door in new[] { "SceneBoundA", "SceneBoundB" })
+                foreach (BoxCollider2D box in doors.Find(door).GetComponentsInChildren<BoxCollider2D>(true))
+                    box.size = LevelBuilder.DoorSize;
+        }
+
+        private GameObject PlaceEnemy(char symbol, Vector2Int cell)
+        {
+            Piece piece = Piece.Of(symbol);
+            GameObject original = Library.Get(piece);
+            return original == null ? null : PlaceOne(piece, original, cell);
         }
 
         private static IEnumerator FixStart(PlayerControllerCW player, Vector2 start)
@@ -63,6 +78,11 @@ namespace JadedCustomLevels
 
         private void Place(Piece piece)
         {
+            if (piece.Scene == null)
+            {
+                foreach (Vector2Int cell in level.Find(piece.Symbol)) PlaceHazard(piece, cell);
+                return;
+            }
             GameObject original = Library.Get(piece) ?? throw new Exception("It was never copied from " + piece.Scene + ".");
             List<Vector2Int> cells = level.Find(piece.Symbol);
             if (piece.Symbol == 'v')
@@ -75,11 +95,15 @@ namespace JadedCustomLevels
             }
             else
             {
-                foreach (Vector2Int cell in cells) PlaceOne(piece, original, cell);
+                foreach (Vector2Int cell in cells)
+                {
+                    GameObject copy = PlaceOne(piece, original, cell);
+                    if (piece.Kind == Kind.Enemy) firstWave.Add(copy);
+                }
             }
         }
 
-        private void PlaceOne(Piece piece, GameObject original, Vector2Int cell)
+        private GameObject PlaceOne(Piece piece, GameObject original, Vector2Int cell)
         {
             GameObject copy = Instantiate(original, LevelBuilder.Position(piece, cell), original.transform.rotation, transform);
             copy.name = piece.Name + " " + cell.x + "," + cell.y;
@@ -100,7 +124,30 @@ namespace JadedCustomLevels
                 checkpoint.checkpointNum = nextCheckpoint++;
                 checkpoint.manuallyHide = false;
             }
+            var turret = copy.GetComponent<TrothTurretCW>();
+            if (turret != null) SetUpTurret(turret, piece.Aim);
             copy.SetActive(true);
+            return copy;
+        }
+
+        private void PlaceHazard(Piece piece, Vector2Int cell)
+        {
+            var hazard = new GameObject(piece.Name + " " + cell.x + "," + cell.y);
+            hazard.transform.parent = transform;
+            hazard.transform.position = LevelBuilder.Position(piece, cell);
+            hazard.AddComponent<BossHazard>().Begin(level, cell, piece.Symbol == 't');
+        }
+
+        // The final boss's level has these turrets too, firing one way at a steady pace instead of following a fight.
+        private static void SetUpTurret(TrothTurretCW turret, Vector2Int aim)
+        {
+            turret.isActuallyCyprus = true;
+            turret.active = true;
+            turret.attackInterval = 1f;
+            turret.speed = 6f;
+            turret.dirs = new[] { 90f - Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg }; // clockwise from straight up
+            turret.GetComponent<SpriteRenderer>().flipX = aim.x < 0;
+            turret.transform.rotation = Quaternion.Euler(0f, 0f, aim.y * 90f);
         }
 
         private void PlacePair(Piece piece, GameObject original, Vector2Int a, Vector2Int b)

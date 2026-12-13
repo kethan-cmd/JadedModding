@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -18,35 +20,121 @@ namespace JadedCustomLevels
         public static bool Busy { get; private set; }
         public static LevelFile Level { get; private set; }
         public static Painter Painter;
+        public static bool Cleared; // every wave was beaten on this visit, so dying doesn't bring the fight back
+
+        // The levels walked through to get here, so the start door can lead back.
+        private static readonly Stack<LevelFile> trail = new Stack<LevelFile>();
+
+        private static Map run; // the map being played, or null when it doesn't count, like in the editor
+        private static float clock;
+        private static bool clockRuns;
 
         private static float spikeX, spikeY;
         private static int furthestCheckpoint, furthestScene, sceneNumber, abilities;
         private static string sceneName;
 
-        public static void Enter(SceneManagerCW manager, bool homeOnFailure)
+        // Starts a map at one of its levels. A run that skips the beginning gets no time, which is a negative one here.
+        public static void Play(LevelFile level, float elapsed, SceneManagerCW manager)
         {
-            LevelFile level;
+            trail.Clear();
+            StopRun();
+            run = level.Map;
+            clock = elapsed;
+            Enter(level, false, manager);
+        }
+
+        public static void EnterNext(SceneManagerCW manager)
+        {
+            LevelFile next;
             try
             {
-                level = LevelFile.Load(Plugin.LevelPath);
-                string problem = level.Problem();
-                if (problem != null) throw new Exception(problem);
+                next = Level.Map.After(Level);
+                string problem = next?.Problem();
+                if (problem != null) throw new Exception("Can't play " + next.Name + ". " + problem);
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Can't play " + Plugin.LevelPath + ": " + e.Message);
-                Editor.Say("Can't play " + Plugin.LevelName.Value + ": " + e.Message);
-                if (homeOnFailure)
-                {
-                    Cancel();
-                    manager.ChangeScene(Home, false);
-                }
+                Plugin.Log.LogError(e.Message);
+                Editor.Say(e.Message);
+                Leave(manager);
                 return;
             }
-            Go(level, false, false, null, manager);
+            if (run != null) Progress.Of(run).Done.Add(Level.Name);
+            if (next == null)
+            {
+                Finish();
+                Leave(manager);
+                return;
+            }
+            trail.Push(Level);
+            Enter(next, false, manager);
         }
 
-        public static void Edit(LevelFile level) => Go(level, true, false, null, null);
+        public static void EnterPrevious(SceneManagerCW manager)
+        {
+            if (trail.Count == 0) Leave(manager);
+            else Enter(trail.Pop(), true, manager);
+        }
+
+        private static void Enter(LevelFile level, bool atExit, SceneManagerCW manager)
+        {
+            Vector2? spawn = null;
+            if (atExit) spawn = LevelBuilder.Stand(level.Find('X').First());
+            Go(level, false, false, spawn, manager);
+            Cleared = atExit;
+            if (run == null) return;
+            Progress.Record record = Progress.Of(run);
+            record.Level = level.Name;
+            record.Elapsed = clock;
+            record.Played = DateTime.Now.Ticks;
+            Progress.Save();
+        }
+
+        private static void Finish()
+        {
+            if (run == null) return;
+            Progress.Record record = Progress.Of(run);
+            record.Finished = true;
+            record.Level = "";
+            record.Elapsed = 0f;
+            string result = "Finished " + run.Title;
+            if (clock >= 0f)
+            {
+                bool best = record.Best == 0f || clock < record.Best;
+                result += " in " + Progress.Time(clock) + (best && record.Best > 0f ? ". That's your best time." : ".");
+                if (best) record.Best = clock;
+            }
+            else
+            {
+                result += ".";
+            }
+            Progress.Save();
+            MapScreen.OpenAtHome(result, run);
+            run = null;
+        }
+
+        // Remembers the time so far, so that Continue can go on from it.
+        public static void StopRun()
+        {
+            if (run == null) return;
+            Progress.Of(run).Elapsed = clock;
+            Progress.Save();
+            run = null;
+        }
+
+        public static void Tick()
+        {
+            // The game's slow motion doesn't slow the clock, but pausing stops it.
+            if (clockRuns && run != null && clock >= 0f && Time.timeScale > 0f) clock += Time.unscaledDeltaTime;
+        }
+
+        public static void Started() => clockRuns = !Editing && !Testing;
+
+        public static void Edit(LevelFile level)
+        {
+            StopRun();
+            Go(level, true, false, null, null);
+        }
 
         public static void Test(Vector2? from) => Go(Level, false, true, from, null);
 
@@ -54,6 +142,8 @@ namespace JadedCustomLevels
         {
             if (Busy) return;
             Busy = true;
+            Cleared = false;
+            clockRuns = false;
             Editor.Instance.StartCoroutine(Travel(level, editing, testing, spawn, manager));
         }
 
@@ -86,6 +176,9 @@ namespace JadedCustomLevels
                     yield return null;
                 }
                 Time.timeScale = 1f;
+                // The editor turned pausing off, and the game keeps it off.
+                var kept = UnityEngine.Object.FindObjectOfType<SceneManagerCW>();
+                if (!editing && kept != null) kept.unpausable = false;
             }
             Busy = false;
         }
@@ -112,6 +205,8 @@ namespace JadedCustomLevels
 
         public static void Cancel()
         {
+            StopRun();
+            clockRuns = false;
             RestoreSave();
             Active = Editing = Testing = false;
             Painter = null;

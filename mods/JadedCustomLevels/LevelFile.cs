@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using UnityEngine;
 
@@ -9,19 +8,35 @@ namespace JadedCustomLevels
     // A level as a grid of symbols, one per 0.5-unit tile. docs/making-a-level.md describes the file.
     public class LevelFile
     {
-        public const int MinWidth = 32, MinHeight = 18, MaxSize = 400;
+        public const int MinWidth = 32, MinHeight = 18, MaxSize = 400, MaxWaves = 9;
+        public const string End = "end";
 
-        public string Path;
+        public Map Map; // the map it belongs to
         public string Name = "Untitled";
         public Theme Theme = Theme.All[0];
         public bool Wall;
         public bool Decorated = true;
+        public bool Locked; // the doors stay shut until every enemy is beaten
+        public Moves Without; // moves the player can't use
+        public bool ChargedSpin; // the attack that was cut from the game
+
+        // Where the exit leads. In a map: another level's name, End, or empty for the next level in the list.
+        // In a single level: another level's file name, or empty for the real game.
+        public string Next = "";
 
         public int Width => rows[0].Length;
         public int Height => rows.Length;
 
         private char[][] rows; // top row first
+        // Enemies in the map are the first wave. The rest are here by wave number, so 0 and 1 stay empty.
+        private Dictionary<Vector2Int, char>[] waves = NoWaves();
+
         private readonly List<string> comments = new List<string>();
+
+        private static Dictionary<Vector2Int, char>[] NoWaves()
+        {
+            return Enumerable.Range(0, MaxWaves + 1).Select(i => new Dictionary<Vector2Int, char>()).ToArray();
+        }
 
         public static LevelFile Blank(string name, int width, int height, Theme theme)
         {
@@ -34,12 +49,12 @@ namespace JadedCustomLevels
             return level;
         }
 
-        public static LevelFile Load(string path)
+        public static LevelFile Read(IEnumerable<string> lines)
         {
-            var level = new LevelFile { Path = path };
+            var level = new LevelFile();
             var map = new List<string>();
             bool inMap = false;
-            foreach (string raw in File.ReadAllLines(path))
+            foreach (string raw in lines)
             {
                 string line = raw.TrimEnd();
                 if (line.Length == 0) continue;
@@ -56,8 +71,13 @@ namespace JadedCustomLevels
         {
             int colon = line.IndexOf(':');
             if (colon < 0) return;
-            string value = line.Substring(colon + 1).Trim();
-            switch (line.Substring(0, colon))
+            string key = line.Substring(0, colon), value = line.Substring(colon + 1).Trim();
+            if (key.StartsWith("wave "))
+            {
+                ReadWave(key.Substring(5), value);
+                return;
+            }
+            switch (key)
             {
                 case "name":
                     Name = value;
@@ -69,9 +89,53 @@ namespace JadedCustomLevels
                 case "background":
                     Wall = OneOf(value, "wall", "open");
                     break;
+                case "doors":
+                    Locked = OneOf(value, "locked", "open");
+                    break;
+                case "without":
+                    Without = ReadMoves(value);
+                    break;
+                case "charged spin":
+                    ChargedSpin = OneOf(value, "on", "off");
+                    break;
+                case "next":
+                    Next = value;
+                    break;
                 case "decorations":
                     Decorated = OneOf(value, "on", "off");
                     break;
+            }
+        }
+
+        public static readonly Dictionary<Moves, string> MoveNames = new Dictionary<Moves, string>
+        {
+            { Moves.Jump, "jump" }, { Moves.WallJump, "wall jump" }, { Moves.Dash, "dash" }, { Moves.Attack, "attack" }, { Moves.Slam, "slam" },
+        };
+
+        private static Moves ReadMoves(string value)
+        {
+            var moves = Moves.None;
+            foreach (string name in value.Split(',').Select(n => n.Trim()).Where(n => n != ""))
+            {
+                Moves move = MoveNames.FirstOrDefault(m => m.Value == name).Key;
+                if (move == Moves.None) throw new Exception("There is no move called '" + name + "'. Use " + string.Join(", ", MoveNames.Values) + ".");
+                moves |= move;
+            }
+            return moves;
+        }
+
+        // "B 14 5, P 25 8" is a Brrmite at 14, 5 and a Peakling at 25, 8.
+        private void ReadWave(string numberText, string value)
+        {
+            if (!int.TryParse(numberText, out int number) || number < 2 || number > MaxWaves)
+                throw new Exception("Waves are numbered from 2 to " + MaxWaves + ". The first wave is in the map.");
+            foreach (string entry in value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = entry.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || parts[0].Length != 1 || Piece.Of(parts[0][0])?.Kind != Kind.Enemy
+                    || !int.TryParse(parts[1], out int x) || !int.TryParse(parts[2], out int y))
+                    throw new Exception("Wave " + number + " has '" + entry.Trim() + "'. It should be an enemy and its position, like 'B 14 5'.");
+                waves[number][new Vector2Int(x, y)] = parts[0][0];
             }
         }
 
@@ -96,7 +160,7 @@ namespace JadedCustomLevels
             }
         }
 
-        public void Save()
+        public List<string> Lines()
         {
             var lines = new List<string>
             {
@@ -104,22 +168,22 @@ namespace JadedCustomLevels
                 "theme: " + Theme.Id,
                 "background: " + (Wall ? "wall" : "open"),
                 "decorations: " + (Decorated ? "on" : "off"),
-                "",
+                "doors: " + (Locked ? "locked" : "open"),
             };
+            if (Without != Moves.None) lines.Add("without: " + string.Join(", ", MoveNames.Where(m => (Without & m.Key) != 0).Select(m => m.Value)));
+            if (ChargedSpin) lines.Add("charged spin: on");
+            if (Next != "") lines.Add("next: " + Next);
+            for (int number = 2; number <= MaxWaves; number++)
+                if (waves[number].Count > 0)
+                    lines.Add("wave " + number + ": " + string.Join(", ", waves[number].Select(e => e.Value + " " + e.Key.x + " " + e.Key.y)));
+            lines.Add("");
             lines.AddRange(comments);
             lines.Add("map:");
             lines.AddRange(rows.Select(row => new string(row)));
-
-            // Finish writing the new file before touching the old one, in case the game dies halfway.
-            string temp = Path + ".new";
-            File.WriteAllLines(temp, lines);
-            if (File.Exists(Path))
-            {
-                File.Copy(Path, Path + ".bak", true);
-                File.Delete(Path);
-            }
-            File.Move(temp, Path);
+            return lines;
         }
+
+        public LevelFile Clone() => Read(Lines());
 
         // Why the level can't be played yet, or null if it can.
         public string Problem()
@@ -128,7 +192,18 @@ namespace JadedCustomLevels
             if (starts != 1) return "The level needs one start. It has " + starts + ".";
             if (exits != 1) return "The level needs one exit. It has " + exits + ".";
             Piece odd = Piece.All.Find(p => p.Paired && Find(p.Symbol).Count % 2 == 1);
-            return odd == null ? null : "One " + odd.Name.ToLower() + " has no partner.";
+            if (odd != null) return "One " + odd.Name.ToLower() + " has no partner.";
+            for (int number = 1; number <= MaxWaves; number++)
+            {
+                foreach (var enemy in Wave(number))
+                {
+                    string name = "The " + Piece.Of(enemy.Value).Name + " at " + enemy.Key.x + ", " + enemy.Key.y + " in wave " + number;
+                    if (!Inside(enemy.Key.x, enemy.Key.y)) return name + " is outside the map.";
+                    if (At(enemy.Key.x, enemy.Key.y) == '#') return name + " is inside the ground.";
+                    if (Locked && !LevelBuilder.BetweenDoors(this, enemy.Key)) return name + " is behind a locked door.";
+                }
+            }
+            return null;
         }
 
         public static bool FitsLimits(int width, int height)
@@ -146,7 +221,25 @@ namespace JadedCustomLevels
             return rows[Height - 1 - y][x];
         }
 
-        public void Set(int x, int y, char symbol) => rows[Height - 1 - y][x] = symbol;
+        public void Set(int x, int y, char symbol)
+        {
+            rows[Height - 1 - y][x] = symbol;
+            if (symbol != '#') return;
+            foreach (var wave in waves) wave.Remove(new Vector2Int(x, y));
+        }
+
+        // The number of the last wave that has anything in it.
+        public int WaveCount => Mathf.Max(1, Array.FindLastIndex(waves, wave => wave.Count > 0));
+
+        public Dictionary<Vector2Int, char> Wave(int number)
+        {
+            if (number > 1) return waves[number];
+            var first = new Dictionary<Vector2Int, char>();
+            for (int x = 0; x < Width; x++)
+                for (int y = 0; y < Height; y++)
+                    if (Piece.Enemies.Contains(At(x, y))) first[new Vector2Int(x, y)] = At(x, y);
+            return first;
+        }
 
         // Left to right. Pairs depend on this order.
         public List<Vector2Int> Find(char symbol)
@@ -160,13 +253,31 @@ namespace JadedCustomLevels
 
         public IEnumerable<Piece> PiecesUsed()
         {
-            var used = new HashSet<char>(rows.SelectMany(row => row));
+            var used = new HashSet<char>(rows.SelectMany(row => row).Concat(waves.SelectMany(wave => wave.Values)));
             return Piece.All.Where(p => used.Contains(p.Symbol));
         }
 
-        public char[][] Copy() => rows.Select(row => (char[])row.Clone()).ToArray();
+        // The map and the waves at one moment, for undo.
+        public class Snapshot
+        {
+            public char[][] Rows;
+            public Dictionary<Vector2Int, char>[] Waves;
 
-        public void Restore(char[][] copy) => rows = copy.Select(row => (char[])row.Clone()).ToArray();
+            public Snapshot Clone() => new Snapshot
+            {
+                Rows = Rows.Select(row => (char[])row.Clone()).ToArray(),
+                Waves = Waves.Select(wave => new Dictionary<Vector2Int, char>(wave)).ToArray(),
+            };
+        }
+
+        public Snapshot Copy() => new Snapshot { Rows = rows, Waves = waves }.Clone();
+
+        public void Restore(Snapshot snapshot)
+        {
+            Snapshot copy = snapshot.Clone();
+            rows = copy.Rows;
+            waves = copy.Waves;
+        }
 
         // Negative numbers remove tiles. New space continues the ground, spikes or water at the old edge.
         public bool Resize(int left, int right, int top, int bottom)
@@ -188,6 +299,9 @@ namespace JadedCustomLevels
                 }
             }
             rows = resized;
+            var moved = new Vector2Int(left, bottom);
+            waves = waves.Select(wave => wave.Where(e => Inside(e.Key.x + left, e.Key.y + bottom))
+                .ToDictionary(e => e.Key + moved, e => e.Value)).ToArray();
             return true;
         }
     }

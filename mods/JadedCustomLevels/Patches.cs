@@ -28,6 +28,7 @@ namespace JadedCustomLevels
             try
             {
                 CustomLevel.Painter = LevelBuilder.Build(CustomLevel.Level, scene, CustomLevel.Editing);
+                CustomLevel.Started();
             }
             catch (Exception e)
             {
@@ -51,19 +52,23 @@ namespace JadedCustomLevels
             if (!CustomLevel.Active)
             {
                 if (___whichBound != Entrance || SceneManager.GetActiveScene().name != CustomLevel.Home) return true;
-                CustomLevel.Enter(manager, true);
+                MapScreen.OpenFromDoor();
                 return false;
             }
 
             if (CustomLevel.Busy) return false;
             if (CustomLevel.Testing)
             {
-                Editor.Say(___whichBound == Exit ? "You reached the exit." : "You left through the start.");
+                Editor.Say(___whichBound == Entrance ? "You left through the start." : "You reached the exit. " + Editor.ExitLeadsTo(CustomLevel.Level));
                 CustomLevel.Edit(CustomLevel.Level);
+            }
+            else if (___whichBound == Exit)
+            {
+                CustomLevel.EnterNext(manager);
             }
             else
             {
-                CustomLevel.Leave(manager);
+                CustomLevel.EnterPrevious(manager);
             }
             return false;
         }

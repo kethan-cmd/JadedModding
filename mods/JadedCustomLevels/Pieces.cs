@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace JadedCustomLevels
 {
@@ -26,6 +27,7 @@ namespace JadedCustomLevels
         public string Animator;
 
         public bool Paired;
+        public Vector2Int Aim; // which way a turret fires
 
         public static readonly List<Piece> All = new List<Piece>
         {
@@ -48,6 +50,12 @@ namespace JadedCustomLevels
             Object('n', "Cannon", Sit.Middle, "Level3Section3Scene3", "CannonCW", "Fires you where you aim.", prefab: "CoralCannonSprite"),
             Object('o', "Warp bubble", Sit.Middle, "Level3Section3Scene3", "BubbleCW", "Place two, in water. Swim into one, come out of the other.", animator: "Bubble", paired: true),
             Object('z', "Zipline end", Sit.Middle, "Level2Section2Scene1", "ZiplineCW", "Place two. Dash to one to ride.", paired: true),
+            Hazard('s', "Sawblade", "Runs along the floor between walls and ledges. Stays still in mid-air.", null),
+            Hazard('t', "Tire", "Bounces you straight up.", "TrothTire"),
+            Turret('4', "Turret, left", Vector2Int.left),
+            Turret('6', "Turret, right", Vector2Int.right),
+            Turret('8', "Turret, up", Vector2Int.up),
+            Turret('2', "Turret, down", Vector2Int.down),
 
             Enemy('B', "Brrmite", Sit.Floor, "Level1Section1Scene1", "BrrmiteCW", "BrrmiteSprite"),
             Enemy('P', "Peakling", Sit.Floor, "Level1Section1Scene1", "PeaklingCW", "PeaklingSprite"),
@@ -71,6 +79,8 @@ namespace JadedCustomLevels
 
         public static readonly string Symbols = new string(All.Select(p => p.Symbol).ToArray());
 
+        public static readonly HashSet<char> Enemies = new HashSet<char>(All.Where(p => p.Kind == Kind.Enemy).Select(p => p.Symbol));
+
         public static Piece Of(char symbol) => All.Find(p => p.Symbol == symbol);
 
         // Areas are painted by dragging. Anything else is placed one click at a time.
@@ -90,6 +100,18 @@ namespace JadedCustomLevels
                 Scene = scene, Component = component,
                 Prefab = prefab, Animator = animator, Paired = paired,
             };
+        }
+
+        private static Piece Hazard(char symbol, string name, string help, string animator)
+        {
+            return new Piece { Symbol = symbol, Name = name, Help = help, Kind = Kind.Object, Sit = Sit.Middle, Prefab = "TrothSaw", Animator = animator };
+        }
+
+        private static Piece Turret(char symbol, string name, Vector2Int aim)
+        {
+            Piece turret = Object(symbol, name, Sit.Middle, "Level2Section6Boss", "TrothTurretCW", "Fires every second. Put it against a wall.");
+            turret.Aim = aim;
+            return turret;
         }
 
         private static Piece Enemy(char symbol, string name, Sit sit, string scene, string component, string prefab, string objectName = null)

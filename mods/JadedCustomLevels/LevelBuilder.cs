@@ -115,6 +115,19 @@ namespace JadedCustomLevels
             box.offset = new Vector2(side * 3f, 4f);
         }
 
+        // While a level is locked, a barrier stands just inside each door.
+        public static float BarrierX(LevelFile level, char door)
+        {
+            float x = Stand(level.Find(door).First()).x;
+            return x + (x > level.Width * Tile / 2f ? 2f : -2f);
+        }
+
+        public static bool BetweenDoors(LevelFile level, Vector2Int cell)
+        {
+            float x = Stand(cell).x, one = BarrierX(level, 'E'), other = BarrierX(level, 'X');
+            return x > Mathf.Min(one, other) && x < Mathf.Max(one, other);
+        }
+
         private static void BuildRoom(LevelFile level, Transform rooms)
         {
             RoomConfigureCW[] all = rooms.GetComponentsInChildren<RoomConfigureCW>(true);

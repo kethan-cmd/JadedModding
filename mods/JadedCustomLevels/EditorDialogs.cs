@@ -8,18 +8,18 @@ namespace JadedCustomLevels
 {
     public partial class Editor
     {
-        private enum Dialog { None, New, Open, Level, Help, Leave }
+        private enum Dialog { None, Map, New, AddLevel, Level, Help, Leave }
 
-        private static readonly string[] ThemeNames = Theme.All.Select(t => t.Name).ToArray();
+        public static readonly string[] ThemeNames = Theme.All.Select(t => t.Name).ToArray();
         private static readonly string SizeLimits =
             LevelFile.MinWidth + " x " + LevelFile.MinHeight + " to " + LevelFile.MaxSize + " x " + LevelFile.MaxSize;
 
         private Dialog dialog = Dialog.None;
         private string nameText = "", widthText = "", heightText = "";
-        private int themeChoice;
-        private bool wallChoice, decorChoice;
-        private List<(string Path, string About)> files;
-        private Vector2 filesScroll;
+        private int themeChoice, nextChoice;
+        private List<string> nextChoices; // what LevelFile.Next can be
+        private bool wallChoice, decorChoice, lockChoice, spinChoice;
+        private Moves withoutChoice;
 
         private void Show(Dialog shown)
         {
@@ -28,7 +28,7 @@ namespace JadedCustomLevels
             switch (shown)
             {
                 case Dialog.New:
-                    nameText = "My level";
+                    nameText = "Level " + (map.Levels.Count + 1);
                     widthText = "80";
                     heightText = "28";
                     break;
@@ -36,24 +36,33 @@ namespace JadedCustomLevels
                     nameText = level.Name;
                     wallChoice = level.Wall;
                     decorChoice = level.Decorated;
+                    lockChoice = level.Locked;
+                    withoutChoice = level.Without;
+                    spinChoice = level.ChargedSpin;
+                    nextChoices = new List<string> { "" };
+                    if (map.Single)
+                    {
+                        nextChoices.AddRange(MapScreen.MapFiles(Plugin.Folder, ".txt").Select(Path.GetFileName).OrderBy(f => f));
+                    }
+                    else
+                    {
+                        nextChoices.Add(LevelFile.End);
+                        nextChoices.AddRange(map.Levels.Select(l => l.Name));
+                    }
+                    if (!nextChoices.Contains(level.Next)) nextChoices.Add(level.Next); // not here yet, but keep it
+                    nextChoice = nextChoices.IndexOf(level.Next);
                     break;
-                case Dialog.Open:
-                    filesScroll = Vector2.zero;
-                    files = Directory.GetFiles(Plugin.Folder, "*.txt").OrderBy(f => f).Select(f => (f, Describe(f))).ToList();
+                case Dialog.Map:
+                    nameText = map.Title;
+                    authorText = map.Author;
+                    aboutText = map.About;
+                    listScroll = Vector2.zero;
+                    sureToRemove = false;
                     break;
-            }
-        }
-
-        private static string Describe(string path)
-        {
-            try
-            {
-                LevelFile file = LevelFile.Load(path);
-                return file.Name + ", " + file.Width + " x " + file.Height;
-            }
-            catch (Exception e)
-            {
-                return "can't be read: " + e.Message;
+                case Dialog.AddLevel:
+                    listScroll = Vector2.zero;
+                    others = OtherLevels();
+                    break;
             }
         }
 
@@ -70,11 +79,14 @@ namespace JadedCustomLevels
                 case Dialog.New:
                     DrawWindow("New level", 340, 180, NewDialog);
                     break;
-                case Dialog.Open:
-                    DrawWindow("Open", 340, 250, OpenDialog);
+                case Dialog.Map:
+                    DrawWindow("Map", 400, map.Single ? 80 : 310, MapDialog);
+                    break;
+                case Dialog.AddLevel:
+                    DrawWindow("Copy from another map", 340, 250, AddLevelDialog);
                     break;
                 case Dialog.Level:
-                    DrawWindow("Level", 340, 210, LevelDialog);
+                    DrawWindow("Level", 340, 290, LevelDialog);
                     break;
                 case Dialog.Help:
                     DrawWindow("Help", 290, 300, HelpDialog);
@@ -99,12 +111,18 @@ namespace JadedCustomLevels
 
         private static bool WideButton(string text) => GUILayout.Button(text, Ui.Button, GUILayout.Height(17f));
 
-        private void NameAndTheme()
+        public static string TextRow(string label, string text, int length)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Name", Ui.Label, GUILayout.Width(50f));
-            nameText = GUILayout.TextField(nameText, 40, Ui.Field);
+            GUILayout.Label(label, Ui.Label, GUILayout.Width(60f));
+            text = GUILayout.TextField(text, length, Ui.Field);
             GUILayout.EndHorizontal();
+            return text;
+        }
+
+        private void NameAndTheme()
+        {
+            nameText = TextRow("Name", nameText, 40);
             GUILayout.Space(4f);
             GUILayout.Label("Theme", Ui.Label);
             themeChoice = GUILayout.SelectionGrid(themeChoice, ThemeNames, 5, Ui.Button);
@@ -122,10 +140,9 @@ namespace JadedCustomLevels
             GUILayout.Label("tiles. You can change this later.", Ui.Label);
             GUILayout.EndHorizontal();
             GUILayout.FlexibleSpace();
-            SaveNotice();
             GUILayout.BeginHorizontal();
             if (WideButton("Create")) Create();
-            if (WideButton("Cancel")) CloseDialog();
+            if (WideButton("Cancel")) Show(Dialog.Map);
             GUILayout.EndHorizontal();
         }
 
@@ -136,47 +153,10 @@ namespace JadedCustomLevels
                 Say("Give the level a name.");
             else if (!int.TryParse(widthText, out int width) || !int.TryParse(heightText, out int height) || !LevelFile.FitsLimits(width, height))
                 Say("The size can be " + SizeLimits + ".");
-            else if (!unsaved || Save())
-                Begin(NewLevel(name, width, height, Theme.All[themeChoice]), true);
-        }
-
-        private void SaveNotice()
-        {
-            if (unsaved) GUILayout.Label("Saves " + level.Name + " first.", Ui.Label);
-        }
-
-        private void OpenDialog()
-        {
-            string current = Path.GetFileName(level.Path);
-            filesScroll = GUILayout.BeginScrollView(filesScroll);
-            foreach (var file in files)
-            {
-                string name = Path.GetFileName(file.Path);
-                if (GUILayout.Button(name + "  (" + file.About + ")", Ui.Button) && name != current) Open(file.Path);
-            }
-            GUILayout.EndScrollView();
-            SaveNotice();
-            GUILayout.BeginHorizontal();
-            if (WideButton("Show folder")) Application.OpenURL("file://" + Plugin.Folder);
-            if (WideButton("Cancel")) CloseDialog();
-            GUILayout.EndHorizontal();
-        }
-
-        private void Open(string path)
-        {
-            LevelFile opened;
-            try
-            {
-                opened = LevelFile.Load(path);
-            }
-            catch (Exception e)
-            {
-                Say(e.Message);
-                return;
-            }
-            if (unsaved && !Save()) return;
-            Plugin.LevelName.Value = Path.GetFileName(path);
-            Begin(opened, false);
+            else if (map.NameTaken(name))
+                Say(NameTaken);
+            else
+                Insert(LevelFile.Blank(name, width, height, Theme.All[themeChoice]));
         }
 
         private void LevelDialog()
@@ -185,6 +165,25 @@ namespace JadedCustomLevels
             GUILayout.BeginHorizontal();
             wallChoice = GUILayout.Toggle(wallChoice, "Back wall: " + (wallChoice ? "on" : "off"), Ui.Button);
             decorChoice = GUILayout.Toggle(decorChoice, "Plants and rocks: " + (decorChoice ? "on" : "off"), Ui.Button);
+            GUILayout.EndHorizontal();
+            lockChoice = GUILayout.Toggle(lockChoice, "Doors locked until every enemy is beaten: " + (lockChoice ? "on" : "off"), Ui.Button);
+            GUILayout.Space(4f);
+            GUILayout.Label("Moves the player can use", Ui.Label);
+            GUILayout.BeginHorizontal();
+            MoveToggle("Jump", Moves.Jump);
+            MoveToggle("Wall jump", Moves.WallJump);
+            MoveToggle("Dash", Moves.Dash);
+            MoveToggle("Attack", Moves.Attack);
+            MoveToggle("Slam", Moves.Slam);
+            spinChoice = GUILayout.Toggle(spinChoice, "Charged spin", Ui.Button);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Exit leads to", Ui.Label, GUILayout.Width(70f));
+            if (GUILayout.Button("<", Ui.Button, GUILayout.Width(20f))) nextChoice--;
+            if (GUILayout.Button(">", Ui.Button, GUILayout.Width(20f))) nextChoice++;
+            nextChoice = (nextChoice + nextChoices.Count) % nextChoices.Count;
+            GUILayout.Label(NextText(nextChoices[nextChoice]), Ui.Label);
             GUILayout.EndHorizontal();
             GUILayout.Space(4f);
             GUILayout.Label("Size " + level.Width + " x " + level.Height + ". Add or remove tiles:", Ui.Label);
@@ -201,9 +200,22 @@ namespace JadedCustomLevels
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
             if (WideButton("OK")) ApplyLevelDialog();
-            if (WideButton("Save as copy")) SaveCopy();
             if (WideButton("Cancel")) CloseDialog();
             GUILayout.EndHorizontal();
+        }
+
+        private string NextText(string next)
+        {
+            if (next == LevelFile.End || (map.Single && next == "")) return "nowhere, it's the end";
+            if (next != "") return next;
+            LevelFile following = map.Levels.ElementAtOrDefault(map.Levels.IndexOf(level) + 1);
+            return following == null ? "the next level. There isn't one, so it's the end" : "the next level (" + following.Name + ")";
+        }
+
+        private void MoveToggle(string name, Moves move)
+        {
+            bool on = GUILayout.Toggle((withoutChoice & move) == 0, name, Ui.Button);
+            withoutChoice = on ? withoutChoice & ~move : withoutChoice | move;
         }
 
         private void SizeButtons(string side, int left = 0, int right = 0, int top = 0, int bottom = 0)
@@ -212,7 +224,7 @@ namespace JadedCustomLevels
             foreach (int amount in new[] { -10, -1, 1, 10 })
             {
                 if (!GUILayout.Button(amount.ToString("+0;-0"), Ui.Button, GUILayout.Width(27f))) continue;
-                char[][] before = level.Copy();
+                LevelFile.Snapshot before = level.Copy();
                 if (!level.Resize(left * amount, right * amount, top * amount, bottom * amount))
                 {
                     Say("The size can be " + SizeLimits + ".");
@@ -235,23 +247,27 @@ namespace JadedCustomLevels
                 Say("Give the level a name.");
                 return;
             }
+            if (!map.Single && map.NameTaken(name, level))
+            {
+                Say(NameTaken);
+                return;
+            }
             Theme theme = Theme.All[themeChoice];
             bool looksDifferent = theme != level.Theme || wallChoice != level.Wall || decorChoice != level.Decorated;
-            if (looksDifferent || name != level.Name) unsaved = true;
-            level.Name = name;
+            if (looksDifferent || name != level.Name || nextChoices[nextChoice] != level.Next || lockChoice != level.Locked
+                || withoutChoice != level.Without || spinChoice != level.ChargedSpin) unsaved = true;
+            level.Locked = lockChoice;
+            level.Without = withoutChoice;
+            level.ChargedSpin = spinChoice;
+            level.Next = nextChoices[nextChoice];
+            map.Rename(level, name);
+            if (map.Single) map.Title = name;
             level.Theme = theme;
             level.Wall = wallChoice;
             level.Decorated = decorChoice;
+            Changed();
             CloseDialog();
             if (looksDifferent) CustomLevel.Edit(level); // another theme is another real level, so load again
-        }
-
-        private void SaveCopy()
-        {
-            string name = nameText.Trim();
-            level.Name = name.Length == 0 || name == level.Name ? level.Name + " copy" : name;
-            level.Path = FreePath(level.Name);
-            if (Save()) CloseDialog();
         }
 
         private void HelpDialog()
@@ -269,6 +285,7 @@ namespace JadedCustomLevels
             HelpRow(Plugin.EditorKey.Value.ToString(), "Play, and back again. Also saves");
             HelpRow("T", "Play from the mouse");
             HelpRow("G", "Grid");
+            HelpRow(Plugin.MapsKey.Value.ToString(), "All your maps. Also saves");
             HelpRow("Esc", "Leave");
             GUILayout.FlexibleSpace();
             if (WideButton("Close")) CloseDialog();
@@ -284,7 +301,7 @@ namespace JadedCustomLevels
 
         private void LeaveDialog()
         {
-            GUILayout.Label(level.Name + " has unsaved changes.", Ui.Label);
+            GUILayout.Label(map.Title + " has unsaved changes.", Ui.Label);
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
             if (WideButton("Save") && Save()) Leave();

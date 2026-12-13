@@ -148,8 +148,50 @@ namespace JadedCustomLevels
             Sprite picture = FirstFrame(piece, source);
             if (picture == null)
                 picture = source.GetComponentsInChildren<SpriteRenderer>(true).Select(r => r.sprite).FirstOrDefault(s => s != null);
+            if (picture != null && piece.Aim != Vector2Int.zero) picture = Turn(picture, piece.Aim);
             pictures[piece.Symbol] = picture;
             return picture;
+        }
+
+        // A copy of a picture that faces right, facing another way.
+        private static Sprite Turn(Sprite sprite, Vector2Int aim)
+        {
+            Rect part = sprite.textureRect;
+            int width = (int)part.width, height = (int)part.height;
+
+            // The game's textures can't be read directly, so draw this one somewhere that can be.
+            RenderTexture screen = RenderTexture.active;
+            RenderTexture drawn = RenderTexture.GetTemporary(sprite.texture.width, sprite.texture.height);
+            Graphics.Blit(sprite.texture, drawn);
+            RenderTexture.active = drawn;
+            var facingRight = new Texture2D(width, height);
+            float top = SystemInfo.graphicsUVStartsAtTop ? sprite.texture.height - part.yMax : part.y;
+            facingRight.ReadPixels(new Rect(part.x, top, width, height), 0, 0);
+            RenderTexture.active = screen;
+            RenderTexture.ReleaseTemporary(drawn);
+
+            bool upright = aim.y != 0;
+            var turned = new Texture2D(upright ? height : width, upright ? width : height) { filterMode = FilterMode.Point };
+            for (int x = 0; x < width; x++)
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    Color color = facingRight.GetPixel(x, y);
+                    if (aim.y > 0) turned.SetPixel(height - 1 - y, x, color);
+                    else if (aim.y < 0) turned.SetPixel(y, width - 1 - x, color);
+                    else turned.SetPixel(aim.x > 0 ? x : width - 1 - x, y, color);
+                }
+            }
+            turned.Apply();
+            Object.Destroy(facingRight);
+
+            // Keep the middle of the object where it was.
+            Vector2 middle = sprite.pivot - sprite.textureRectOffset;
+            if (aim.y > 0) middle = new Vector2(height - middle.y, middle.x);
+            else if (aim.y < 0) middle = new Vector2(middle.y, width - middle.x);
+            else if (aim.x < 0) middle.x = width - middle.x;
+            var size = new Vector2(turned.width, turned.height);
+            return Sprite.Create(turned, new Rect(Vector2.zero, size), middle / size, sprite.pixelsPerUnit);
         }
 
         private static Sprite FirstFrame(Piece piece, GameObject source)

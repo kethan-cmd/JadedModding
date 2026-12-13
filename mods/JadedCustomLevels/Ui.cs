@@ -9,7 +9,11 @@ namespace JadedCustomLevels
         public static readonly Color Panel = new Color32(58, 56, 60, 255);
         public static readonly Color Text = new Color32(236, 232, 214, 255);
 
-        public static GUIStyle Button, Label, Centered, RightAligned, Field;
+        public static readonly Color Dark = new Color32(38, 36, 40, 255);
+
+        public static GUIStyle Button, Row, Label, Centered, RightAligned, Field;
+        public static GUIStyle Clipped, Faint, FaintClipped; // clipped ones stay on one line and get cut off
+        public static Texture2D Star;
 
         public static int Scale => Mathf.Max(1, Mathf.RoundToInt(Screen.height / 450f));
         public static float Width => (float)Screen.width / Scale;
@@ -37,6 +41,7 @@ namespace JadedCustomLevels
                 font = font,
                 fontSize = 8,
                 wordWrap = true,
+                richText = false, // names of maps come from other people
                 alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 2, 2),
                 margin = new RectOffset(1, 1, 1, 1),
@@ -63,6 +68,14 @@ namespace JadedCustomLevels
             Button.onNormal.background = Button.onHover.background = Button.onActive.background = pressed;
             Button.onNormal.textColor = Button.onHover.textColor = Button.onActive.textColor = Color.white;
 
+            Row = new GUIStyle(Button) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip };
+
+            Clipped = new GUIStyle(Label) { wordWrap = false, clipping = TextClipping.Clip };
+            Faint = new GUIStyle(Label);
+            FaintClipped = new GUIStyle(Clipped);
+            Faint.normal.textColor = FaintClipped.normal.textColor = new Color32(176, 170, 164, 255);
+            Star = MakeStar();
+
             Field = new GUIStyle(Label)
             {
                 border = new RectOffset(1, 1, 1, 1),
@@ -71,6 +84,17 @@ namespace JadedCustomLevels
                 wordWrap = false,
             };
             Field.normal.background = pressed;
+        }
+
+        private static Texture2D MakeStar()
+        {
+            string[] rows = { "...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#." };
+            var texture = new Texture2D(7, 7) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+            for (int y = 0; y < 7; y++)
+                for (int x = 0; x < 7; x++)
+                    texture.SetPixel(x, 6 - y, rows[y][x] == '#' ? new Color32(250, 210, 90, 255) : new Color32(0, 0, 0, 0));
+            texture.Apply();
+            return texture;
         }
 
         private static Texture2D Bevel(Color face, Color topLeft, Color bottomRight)
@@ -97,6 +121,8 @@ namespace JadedCustomLevels
             Box(new Rect(area.xMax - thickness, area.y, thickness, area.height), color);
         }
 
+        // Unity cuts the empty edges off sprites, and this draws only what is left. The area has to be in the
+        // proportions of textureRect. Using the sprite's rect or bounds stretches it.
         public static void Picture(Rect area, Sprite sprite, float alpha = 1f)
         {
             Rect part = sprite.textureRect;
@@ -108,11 +134,11 @@ namespace JadedCustomLevels
             GUI.color = Color.white;
         }
 
-        // As large as fits, without changing its shape.
+        // At its own size, or smaller if it doesn't fit.
         public static void PictureInside(Rect area, Sprite sprite)
         {
-            Vector2 size = sprite.rect.size;
-            size *= Mathf.Min(area.width / size.x, area.height / size.y);
+            Vector2 size = sprite.textureRect.size;
+            size *= Mathf.Min(1f, area.width / size.x, area.height / size.y);
             Picture(new Rect(area.center - size / 2f, size), sprite);
         }
     }

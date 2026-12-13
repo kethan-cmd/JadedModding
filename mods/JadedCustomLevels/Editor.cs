@@ -16,6 +16,7 @@ namespace JadedCustomLevels
         private const float Tile = LevelBuilder.Tile;
 
         private LevelFile level;
+        private Map map; // the one the level belongs to
         private bool unsaved;
         private string problem;
 
@@ -43,6 +44,7 @@ namespace JadedCustomLevels
 
         private void Update()
         {
+            if (MapScreen.IsOpen) return;
             if (CustomLevel.Busy || !CustomLevel.Editing)
             {
                 ready = false;
@@ -90,10 +92,9 @@ namespace JadedCustomLevels
             {
                 OpenEditor();
             }
-            else if (Input.GetKeyDown(Plugin.ReloadKey.Value))
+            else if (Input.GetKeyDown(Plugin.MapsKey.Value))
             {
-                var manager = FindObjectOfType<SceneManagerCW>();
-                if (manager != null && FindObjectOfType<PlayerControllerCW>() != null) CustomLevel.Enter(manager, false);
+                MapScreen.Open();
             }
         }
 
@@ -109,24 +110,32 @@ namespace JadedCustomLevels
                 CustomLevel.Edit(CustomLevel.Level);
                 return;
             }
+            if (CustomLevel.Active)
+            {
+                Begin(CustomLevel.Level, false);
+                return;
+            }
             try
             {
-                Begin(LevelFile.Load(Plugin.LevelPath), false);
+                bool single = Plugin.LastMap.Value.EndsWith(".txt");
+                Begin(Map.Load(Path.Combine(single ? Plugin.Folder : Plugin.MapFolder, Plugin.LastMap.Value)).Levels[0], false);
             }
             catch (Exception e)
             {
-                Say("Couldn't open " + Plugin.LevelName.Value + ": " + e.Message + " This is a new level.");
-                Begin(NewLevel("New level", 80, 28, Theme.All[0]), true);
+                Say("Couldn't open " + Plugin.LastMap.Value + ": " + e.Message + " This is a new map.");
+                Begin(Map.New("New map", Plugin.Author.Value, LevelFile.Blank("Level 1", 80, 28, Theme.All[0])).Levels[0], true);
             }
         }
 
-        private void Begin(LevelFile opened, bool isNew)
+        public void Begin(LevelFile opened, bool isUnsaved)
         {
             level = opened;
-            unsaved = isNew;
+            map = opened.Map;
+            unsaved = isUnsaved;
             undo.Clear();
             redo.Clear();
             keepView = false;
+            wave = 1;
             CloseDialog();
             CustomLevel.Edit(level);
         }
@@ -201,6 +210,7 @@ namespace JadedCustomLevels
             if (Input.GetKeyDown(KeyCode.Escape)) GoBack();
             if (Input.GetKeyDown(KeyCode.T)) PlayFromMouse();
             else if (Input.GetKeyDown(Plugin.EditorKey.Value)) Play(null);
+            else if (Input.GetKeyDown(Plugin.MapsKey.Value)) OpenMaps();
         }
 
         private void GoBack()
@@ -252,6 +262,11 @@ namespace JadedCustomLevels
 
         private Vector2Int MouseCell() => Vector2Int.FloorToInt(MouseWorld() / Tile);
 
+        private void OpenMaps()
+        {
+            if (!unsaved || Save()) MapScreen.Open();
+        }
+
         private void Play(Vector2? from)
         {
             string reason = level.Problem();
@@ -272,7 +287,7 @@ namespace JadedCustomLevels
         {
             try
             {
-                level.Save();
+                map.Save();
             }
             catch (Exception e)
             {
@@ -281,28 +296,23 @@ namespace JadedCustomLevels
                 return false;
             }
             unsaved = false;
-            Plugin.LevelName.Value = Path.GetFileName(level.Path);
-            Say("Saved " + Plugin.LevelName.Value + ".");
+            Plugin.LastMap.Value = map.FileName;
+            Say("Saved " + map.Title + ".");
             return true;
         }
 
-        private static LevelFile NewLevel(string name, int width, int height, Theme theme)
+        // For the player and the level's maker, so in a whole sentence.
+        public static string ExitLeadsTo(LevelFile level)
         {
-            LevelFile created = LevelFile.Blank(name, width, height, theme);
-            created.Path = FreePath(name);
-            return created;
-        }
-
-        // "My level!" becomes my-level.txt, or my-level-2.txt if that is taken.
-        private static string FreePath(string name)
-        {
-            char[] safe = name.ToLowerInvariant().Select(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '-').ToArray();
-            string file = new string(safe).Trim('-');
-            if (file.Length == 0) file = "level";
-
-            string path = Path.Combine(Plugin.Folder, file + ".txt");
-            for (int i = 2; File.Exists(path); i++) path = Path.Combine(Plugin.Folder, file + "-" + i + ".txt");
-            return path;
+            try
+            {
+                LevelFile next = level.Map.After(level);
+                return next == null ? "It's the end." : "It leads to " + next.Name + ".";
+            }
+            catch (Exception e)
+            {
+                return e.Message;
+            }
         }
 
         private void AskLeave()
