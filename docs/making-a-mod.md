@@ -150,6 +150,20 @@ Three things about Jaded that cost us time:
 - Pausing sets `Time.timeScale` to 0, which also stops `WaitForSeconds`. Use `WaitForSecondsRealtime` if you need it to keep going.
 - Back up your saves before testing anything that touches them. They're in `%USERPROFILE%\AppData\LocalLow\ShellSnore Games\Jaded`.
 
+## A switch in the mod list
+
+JadedModMenu (F11) gives a mod an on/off switch if it has a true/false setting called `Enabled`. Put it in the `General` section for one switch named "On", or in another section to name the switch after it, the way JadedSpeedrun has `TAS` and `Autosplitter`. Your mod has to check the setting itself, so read `.Value` each time rather than once at startup:
+
+```csharp
+internal static ConfigEntry<bool> Enabled;
+// in Awake:
+Enabled = Config.Bind("General", "Enabled", true, "Turns the mod on or off.");
+// in a patch:
+if (!Plugin.Enabled.Value) return;
+```
+
+Mods without one are still listed, just with no switch.
+
 ## Sharing your mod
 
 Zip the DLL from `BepInEx\plugins\YourMod` and tell people to install BepInEx and put it in `BepInEx\plugins`.
