@@ -14,6 +14,7 @@ namespace JadedSpeedrun
         private bool frozen;
         private bool stepping;          // run one frame, then freeze again
         private float pausedScale = -1; // the game's own timeScale when we froze it, so its pause menu still works
+        private bool thawed;            // unfrozen this frame
         private bool applied;           // true while the frame settings below are ours
         private int savedVSync, savedFrameRate;
 
@@ -47,6 +48,16 @@ namespace JadedSpeedrun
             }
         }
 
+        // The game sets its speed and its physics step (0.02 s times the speed) every frame. Left alone, a freeze
+        // would be undone, and a step of zero makes the physics run a burst of tiny steps. So both are put back
+        // after the game has set them.
+        private void LateUpdate()
+        {
+            if (frozen) Time.timeScale = 0f;
+            if (frozen || thawed) Time.fixedDeltaTime = 0.02f * (frozen ? 1f : Time.timeScale);
+            thawed = false;
+        }
+
         private void SetSlowdown(int value)
         {
             slowdown = value;
@@ -65,6 +76,7 @@ namespace JadedSpeedrun
         {
             if (!frozen) return;
             frozen = false;
+            thawed = true;
             Time.timeScale = pausedScale < 0 ? 1f : pausedScale;
             pausedScale = -1;
         }
