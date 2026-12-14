@@ -4,6 +4,8 @@ Mods and guides for [Jaded](https://store.steampowered.com/app/1932570/) by Shel
 
 - **JadedCustomLevels**: a level editor inside the game, and a screen for playing and sharing maps. Press F9.
 - **JadedPlatformMod**: places platforms at the mouse. A small example.
+- **JadedSpeedrun**: TAS tools (slow motion, frame advance, savestates and replays that keep the game in step, unlike Cheat Engine's speedhack) and a LiveSplit autosplitter with load removal. See [Speedrun tools](docs/speedrun-tools.md).
+- **JadedModMenu**: press F11 for a list of every installed mod. Mods that have an on/off setting get a switch, which takes effect straight away.
 - **JadedTestMod**: debug console, noclip and high jump. Useful while testing, and another small example.
 
 ![The level editor](docs/level-editor.png)
@@ -24,6 +26,7 @@ It doesn't change any of the game's files. To remove it, delete `BepInEx\plugins
 - [Making a level](docs/making-a-level.md). No coding.
 - [Making a mod](docs/making-a-mod.md). Some C# helps.
 - [How Jaded's levels work](docs/how-jaded-levels-work.md). Notes on the game's code.
+- [Glitches and tech](docs/glitches-and-tech.md). Movement tricks mods should keep working.
 
 ## Building
 

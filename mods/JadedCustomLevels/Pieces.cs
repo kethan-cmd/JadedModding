@@ -36,7 +36,7 @@ namespace JadedCustomLevels
             Tile('=', "Platform", "Jump up through it and stand on top."),
             Tile('^', "Spikes", "Hurt, and send you back."),
             Tile('~', "Pit", "Goes at the bottom of a hole."),
-            Tile('w', "Water", "Dash into it to swim."),
+            Tile('w', "Water", "Go into it to swim."),
             Tile('E', "Start", "Where the player starts."),
             Tile('X', "Exit", "Where the level ends."),
 
