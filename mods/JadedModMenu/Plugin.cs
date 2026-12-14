@@ -9,7 +9,7 @@ namespace JadedModMenu
 {
     // Lists every loaded mod. A mod gets a switch only if it has an on/off setting of its own:
     // a true/false setting called "Enabled". Mods without one are listed with no switch.
-    [BepInPlugin("jadedmodding.modmenu", "Jaded Mod Menu", "0.1.0")]
+    [BepInPlugin("jadedmodding.modmenu", "Jaded Mod Menu", "0.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ConfigEntry<KeyCode> MenuKey;

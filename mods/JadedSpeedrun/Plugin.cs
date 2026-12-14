@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace JadedSpeedrun
 {
-    [BepInPlugin("jadedmodding.speedrun", "Jaded Speedrun Tools", "0.1.0")]
+    [BepInPlugin("jadedmodding.speedrun", "Jaded Speedrun Tools", "0.5.0")]
     public class Plugin : BaseUnityPlugin
     {
         internal static ManualLogSource Log;

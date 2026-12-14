@@ -37,7 +37,7 @@ In the editor, F9 saves and opens this screen.
 
 ## Things that aren't obvious
 
-- You can only swim after dashing into water.
+- Walk, jump or dash into water to swim.
 - Warp bubbles only work while swimming.
 - Bubbles and zipline ends work in twos. The leftmost pairs up with the next one to its right, and so on. The editor draws a dotted line between them.
 - Vents only lift you while you're gliding, so put a glider before them.
@@ -57,7 +57,7 @@ Dying or touching spikes starts the fight again from wave 1, like in the real ga
 
 ## Changing what the player can do
 
-Click **Level** to turn off jumping, wall jumping, dashing, attacking or slamming for that level. Check that it can still be finished: without a dash you can't swim, ride ziplines or use dash targets. Cannons still work.
+Click **Level** to turn off jumping, wall jumping, dashing, attacking or slamming for that level. Check that it can still be finished: without a dash you can't ride ziplines or use dash targets. Cannons still work.
 
 **Charged spin** is the other way round. It's an attack that was cut from the game, and it's off unless you turn it on. Hold attack for about a second and let go. It works on the ground and in the air.
 
