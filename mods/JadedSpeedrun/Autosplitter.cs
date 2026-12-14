@@ -12,7 +12,8 @@ namespace JadedSpeedrun
 {
     // Drives LiveSplit through its TCP server, so no memory addresses are needed and game updates
     // don't break it. Start: StartScene loads. Split: a door leads into a new level (or section, or scene).
-    // Loads: game time is paused from the door until the next scene has loaded.
+    // Loads: game time is paused from the moment anything starts a load (a door, a death, the menu) until
+    // the new scene is in and the game's loading screen has gone. The game holds time still that whole while.
     internal class Autosplitter : MonoBehaviour
     {
         private static readonly BlockingCollection<string> outbox = new BlockingCollection<string>();
@@ -20,6 +21,8 @@ namespace JadedSpeedrun
 
         private static string lastScene = "";
         private static bool running;
+        private static bool paused;  // LiveSplit's game time is stopped
+        private static bool loading; // a scene has been asked for and isn't in yet
 
         private void Awake()
         {
@@ -44,13 +47,37 @@ namespace JadedSpeedrun
                 Command("starttimer");
                 Command("initgametime");
                 running = true;
+                paused = false;
+                if (Plugin.RemoveLoads.Value && LoadingScreen()) Pause(); // still fading in
             }
             else if (running && Parts.IsMatch(name) && Parts.IsMatch(lastScene) && IsNewSplit(lastScene, name))
             {
                 Command("split");
             }
-            if (running && Plugin.RemoveLoads.Value) Command("unpausegametime");
+            loading = false;
             lastScene = name;
+        }
+
+        private static bool LoadingScreen() => FindObjectOfType<LoadingScreenCW>() != null;
+
+        private static void Pause()
+        {
+            if (!running || paused || !Plugin.RemoveLoads.Value) return;
+            paused = true;
+            Command("pausegametime");
+        }
+
+        private static void LoadStarted()
+        {
+            loading = true;
+            Pause();
+        }
+
+        private void Update()
+        {
+            if (!paused || loading || LoadingScreen()) return;
+            paused = false;
+            Command("unpausegametime");
         }
 
         private static bool IsNewSplit(string from, string to)
@@ -64,14 +91,30 @@ namespace JadedSpeedrun
             }
         }
 
-        // Touching a door starts the load.
-        [HarmonyPatch(typeof(PlayerControllerCW), "ExitScene")]
-        internal static class DoorTouched
+        // Doors, deaths and the menu all change scene through the loading screen.
+        [HarmonyPatch(typeof(LoadingScreenCW), "Load")]
+        internal static class LoadingScreenShown
         {
-            private static void Prefix()
+            private static void Prefix(LoadSceneMode mode)
             {
-                if (running && Plugin.RemoveLoads.Value) Command("pausegametime");
+                if (mode == LoadSceneMode.Single) LoadStarted();
             }
+        }
+
+        // The few loads that skip the loading screen, such as restarting a scene.
+        [HarmonyPatch(typeof(SceneManager), nameof(SceneManager.LoadScene), typeof(string), typeof(LoadSceneMode))]
+        internal static class SceneAsked
+        {
+            private static void Prefix(LoadSceneMode mode)
+            {
+                if (mode == LoadSceneMode.Single) LoadStarted();
+            }
+        }
+
+        [HarmonyPatch(typeof(SceneManager), nameof(SceneManager.LoadScene), typeof(string))]
+        internal static class SceneAskedByName
+        {
+            private static void Prefix() => LoadStarted();
         }
 
         private static void Send()
