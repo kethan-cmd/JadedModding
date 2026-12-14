@@ -19,6 +19,7 @@ namespace JadedCustomLevels
         public bool Locked; // the doors stay shut until every enemy is beaten
         public Moves Without; // moves the player can't use
         public bool ChargedSpin; // the attack that was cut from the game
+        public Modifiers Modifiers; // optional changes to how the moves behave
 
         // Where the exit leads. In a map: another level's name, End, or empty for the next level in the list.
         // In a single level: another level's file name, or empty for the real game.
@@ -93,10 +94,13 @@ namespace JadedCustomLevels
                     Locked = OneOf(value, "locked", "open");
                     break;
                 case "without":
-                    Without = ReadMoves(value);
+                    Without = ReadNames(value, MoveNames, "move").Aggregate(Moves.None, (all, move) => all | move);
                     break;
                 case "charged spin":
                     ChargedSpin = OneOf(value, "on", "off");
+                    break;
+                case "modifiers":
+                    Modifiers = ReadNames(value, ModifierNames, "modifier").Aggregate(Modifiers.None, (all, modifier) => all | modifier);
                     break;
                 case "next":
                     Next = value;
@@ -112,16 +116,25 @@ namespace JadedCustomLevels
             { Moves.Jump, "jump" }, { Moves.WallJump, "wall jump" }, { Moves.Dash, "dash" }, { Moves.Attack, "attack" }, { Moves.Slam, "slam" },
         };
 
-        private static Moves ReadMoves(string value)
+        public static readonly Dictionary<Modifiers, string> ModifierNames = new Dictionary<Modifiers, string>
         {
-            var moves = Moves.None;
+            { Modifiers.FullSpin, "full spin" },
+            { Modifiers.NoDashCancel, "no dash cancel" },
+            { Modifiers.NoInfiniteDash, "no infinite dash" },
+        };
+
+        public bool Has(Modifiers modifier) => (Modifiers & modifier) != 0;
+
+        // "dash, slam" as the moves or modifiers with those names.
+        private static List<T> ReadNames<T>(string value, Dictionary<T, string> names, string what)
+        {
+            var found = new List<T>();
             foreach (string name in value.Split(',').Select(n => n.Trim()).Where(n => n != ""))
             {
-                Moves move = MoveNames.FirstOrDefault(m => m.Value == name).Key;
-                if (move == Moves.None) throw new Exception("There is no move called '" + name + "'. Use " + string.Join(", ", MoveNames.Values) + ".");
-                moves |= move;
+                if (!names.ContainsValue(name)) throw new Exception("There is no " + what + " called '" + name + "'. Use " + string.Join(", ", names.Values) + ".");
+                found.Add(names.First(n => n.Value == name).Key);
             }
-            return moves;
+            return found;
         }
 
         // "B 14 5, P 25 8" is a Brrmite at 14, 5 and a Peakling at 25, 8.
@@ -172,6 +185,7 @@ namespace JadedCustomLevels
             };
             if (Without != Moves.None) lines.Add("without: " + string.Join(", ", MoveNames.Where(m => (Without & m.Key) != 0).Select(m => m.Value)));
             if (ChargedSpin) lines.Add("charged spin: on");
+            if (Modifiers != Modifiers.None) lines.Add("modifiers: " + string.Join(", ", ModifierNames.Where(m => Has(m.Key)).Select(m => m.Value)));
             if (Next != "") lines.Add("next: " + Next);
             for (int number = 2; number <= MaxWaves; number++)
                 if (waves[number].Count > 0)

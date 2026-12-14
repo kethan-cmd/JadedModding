@@ -61,6 +61,14 @@ Click **Level** to turn off jumping, wall jumping, dashing, attacking or slammin
 
 **Charged spin** is the other way round. It's an attack that was cut from the game, and it's off unless you turn it on. Hold attack for about a second and let go. It works on the ground and in the air.
 
+**Modifiers** are optional extras that change how a move behaves. They are all off unless you turn them on.
+
+- **Charged spin hits 4 times, not 3.** The spin in the game's code hits 4 times, and this mod normally stops it after 3. Turn this on to get all 4 back.
+- **No dash cancel.** Normally you can start a dash and then let go without dashing, which gives a jump a little extra height. This turns that off.
+- **No infinite dash.** Turns off the controller trick that gives your dash straight back.
+
+Turning **Dash** off still leaves dash canceling, since it never actually dashes: the dash key slows time, and letting go does nothing more. Add **No dash cancel** to take the key away completely.
+
 ## More than one level
 
 Click **Map** in the editor. There you can add levels, move them up and down, remove them, copy them from your other maps, and change the map's title and description.
@@ -115,6 +123,7 @@ decorations: on      on or off
 doors: open          open or locked
 without: dash, slam  moves to turn off: jump, wall jump, dash, attack, slam
 charged spin: on     on or off
+modifiers: full spin optional extras: full spin, no dash cancel, no infinite dash
 next: The cave       the level the exit leads to, or end. Leave this line out for the next level in the file
 wave 2: B 40 5, P 52 8    enemies in wave 2, and their tiles counted from the bottom left
 ```

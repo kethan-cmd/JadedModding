@@ -20,6 +20,7 @@ namespace JadedCustomLevels
         private List<string> nextChoices; // what LevelFile.Next can be
         private bool wallChoice, decorChoice, lockChoice, spinChoice;
         private Moves withoutChoice;
+        private Modifiers modifierChoice;
 
         private void Show(Dialog shown)
         {
@@ -39,6 +40,7 @@ namespace JadedCustomLevels
                     lockChoice = level.Locked;
                     withoutChoice = level.Without;
                     spinChoice = level.ChargedSpin;
+                    modifierChoice = level.Modifiers;
                     nextChoices = new List<string> { "" };
                     if (map.Single)
                     {
@@ -86,7 +88,7 @@ namespace JadedCustomLevels
                     DrawWindow("Copy from another map", 340, 250, AddLevelDialog);
                     break;
                 case Dialog.Level:
-                    DrawWindow("Level", 340, 290, LevelDialog);
+                    DrawWindow("Level", 340, 354, LevelDialog);
                     break;
                 case Dialog.Help:
                     DrawWindow("Help", 290, 300, HelpDialog);
@@ -178,6 +180,15 @@ namespace JadedCustomLevels
             spinChoice = GUILayout.Toggle(spinChoice, "Charged spin", Ui.Button);
             GUILayout.EndHorizontal();
             GUILayout.Space(4f);
+            GUILayout.Label("Modifiers", Ui.Label);
+            GUILayout.BeginHorizontal();
+            ModifierToggle("Charged spin hits 4 times, not 3", Modifiers.FullSpin);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            ModifierToggle("No dash cancel", Modifiers.NoDashCancel);
+            ModifierToggle("No infinite dash", Modifiers.NoInfiniteDash);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             GUILayout.Label("Exit leads to", Ui.Label, GUILayout.Width(70f));
             if (GUILayout.Button("<", Ui.Button, GUILayout.Width(20f))) nextChoice--;
@@ -218,6 +229,13 @@ namespace JadedCustomLevels
             withoutChoice = on ? withoutChoice & ~move : withoutChoice | move;
         }
 
+        private void ModifierToggle(string name, Modifiers modifier)
+        {
+            bool on = (modifierChoice & modifier) != 0;
+            on = GUILayout.Toggle(on, name + ": " + (on ? "on" : "off"), Ui.Button);
+            modifierChoice = on ? modifierChoice | modifier : modifierChoice & ~modifier;
+        }
+
         private void SizeButtons(string side, int left = 0, int right = 0, int top = 0, int bottom = 0)
         {
             GUILayout.Label(side, Ui.Label, GUILayout.Width(36f));
@@ -255,10 +273,11 @@ namespace JadedCustomLevels
             Theme theme = Theme.All[themeChoice];
             bool looksDifferent = theme != level.Theme || wallChoice != level.Wall || decorChoice != level.Decorated;
             if (looksDifferent || name != level.Name || nextChoices[nextChoice] != level.Next || lockChoice != level.Locked
-                || withoutChoice != level.Without || spinChoice != level.ChargedSpin) unsaved = true;
+                || withoutChoice != level.Without || spinChoice != level.ChargedSpin || modifierChoice != level.Modifiers) unsaved = true;
             level.Locked = lockChoice;
             level.Without = withoutChoice;
             level.ChargedSpin = spinChoice;
+            level.Modifiers = modifierChoice;
             level.Next = nextChoices[nextChoice];
             map.Rename(level, name);
             if (map.Single) map.Title = name;
